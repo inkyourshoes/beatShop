@@ -1,0 +1,58 @@
+@page "/admin/orders"
+@attribute [Authorize]
+@inject AppDbContext Db
+
+<PageTitle>Sales</PageTitle>
+<HeadContent><meta name="robots" content="noindex"/></HeadContent>
+
+<section class="container admin">
+    <AdminNav/>
+    <h1>Sales</h1>
+    <p class="muted small">Payments go straight to the connected PayPal account. Refunds are issued from PayPal.</p>
+
+    @if (orders.Count == 0)
+    {
+        <div class="empty"><p>No sales yet.</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr><th>Date</th><th>Beat</th><th>License</th><th>Amount</th><th>Buyer</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                @foreach (var o in orders)
+                {
+                    <tr>
+                        <td>@((o.PaidUtc ?? o.CreatedUtc).ToLocalTime().ToString("MMM d, h:mm tt"))</td>
+                        <td>@(o.Beat?.Title ?? "(deleted)")</td>
+                        <td>@o.LicenseName</td>
+                        <td>@Money.Format(o.Amount, o.Currency)</td>
+                        <td>
+                            @o.BuyerName
+                            @if (o.BuyerEmail is not null) { <br/><a href="mailto:@o.BuyerEmail" class="small">@o.BuyerEmail</a> }
+                        </td>
+                        <td><span class="badge @(o.Status == OrderStatus.Paid ? "badge-live" : "")">@o.Status</span></td>
+                        <td>
+                            @if (o.Status == OrderStatus.Paid)
+                            {
+                                <a class="small" href="/order/@o.DownloadToken" target="_blank" title="Send this link to the buyer if they lose it">Download link</a>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<Order> orders = [];
+
+    protected override async Task OnInitializedAsync() =>
+        orders = await Db.Orders.AsNoTracking().Include(o => o.Beat)
+            .Where(o => o.Status != OrderStatus.Pending)
+            .OrderByDescending(o => o.CreatedUtc).Take(500).ToListAsync();
+}

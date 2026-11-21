@@ -1,0 +1,17 @@
+<article class="beat-card">
+    <div class="beat-card-art">
+        <CoverArt Beat="Beat"/>
+        <PlayButton Beat="Beat" Class="play-overlay"/>
+    </div>
+    <a href="/beats/@Beat.Slug" class="beat-card-title">@Beat.Title</a>
+    <div class="beat-card-meta">
+        @if (Beat.Bpm is { } bpm) { <span>@bpm BPM</span> }
+        @if (!string.IsNullOrEmpty(Beat.Key)) { <span>@Beat.Key</span> }
+        @if (!string.IsNullOrEmpty(Beat.Genre)) { <span>@Beat.Genre</span> }
+    </div>
+    <a href="/beats/@Beat.Slug#buy" class="btn btn-sm btn-block">Lease / Buy</a>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Beat Beat { get; set; } = null!;
+}

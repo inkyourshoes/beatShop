@@ -1,0 +1,40 @@
+@* The hidden wanderer: striped beanie, round glasses, studio headphones, hands gripping the edge.
+   Drawn in an 80x70 box; the "edge" he's peeking over is the bottom (y = 70). *@
+<g class="peeker-art">
+    <defs>
+        <clipPath id="@clipId"><path d="M21 36 Q21 12 40 12 Q59 12 59 36 Z"/></clipPath>
+    </defs>
+    @* head *@
+    <circle cx="40" cy="47" r="20" fill="#f1c6a0"/>
+    <path d="M21 44 q-3 4 1 9 M59 44 q3 4 -1 9" stroke="#6b3d1f" stroke-width="3" fill="none" stroke-linecap="round"/>
+    @* striped beanie *@
+    <path d="M21 36 Q21 12 40 12 Q59 12 59 36 Z" fill="#fff"/>
+    <g clip-path="url(#@clipId)" fill="#d42a2a">
+        <rect x="18" y="14" width="44" height="5"/>
+        <rect x="18" y="24" width="44" height="5"/>
+    </g>
+    <rect x="19" y="33" width="42" height="7" rx="3" fill="#d42a2a"/>
+    <circle cx="40" cy="10" r="5" fill="#fff" stroke="#d42a2a" stroke-width="1.5"/>
+    @* studio headphones *@
+    <path d="M16 46 Q15 4 40 4 Q65 4 64 46" stroke="#141414" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <rect x="11" y="38" width="9" height="17" rx="4" fill="#f5b301" stroke="#141414" stroke-width="2"/>
+    <rect x="60" y="38" width="9" height="17" rx="4" fill="#f5b301" stroke="#141414" stroke-width="2"/>
+    @* glasses + side-eye *@
+    <circle cx="32" cy="48" r="6.5" fill="#fff" fill-opacity=".55" stroke="#1d1d1d" stroke-width="2"/>
+    <circle cx="48" cy="48" r="6.5" fill="#fff" fill-opacity=".55" stroke="#1d1d1d" stroke-width="2"/>
+    <line x1="38.5" y1="48" x2="41.5" y2="48" stroke="#1d1d1d" stroke-width="2"/>
+    <circle class="peeker-eye" cx="34" cy="48.5" r="2" fill="#1d1d1d"/>
+    <circle class="peeker-eye" cx="50" cy="48.5" r="2" fill="#1d1d1d"/>
+    <path d="M35 60 q5 3.5 10 0" stroke="#8a4a2a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    @* hands on the edge *@
+    <g fill="#f1c6a0" stroke="#c99470" stroke-width="1">
+        <rect x="14" y="62" width="16" height="10" rx="5"/>
+        <rect x="50" y="62" width="16" height="10" rx="5"/>
+    </g>
+    <path d="M19 63v6 M24 63v6 M55 63v6 M60 63v6" stroke="#c99470" stroke-width="1"/>
+</g>
+
+@code {
+    // Unique per instance so multiple peekers on a page don't share clip ids.
+    private readonly string clipId = "pk" + Guid.NewGuid().ToString("N")[..8];
+}

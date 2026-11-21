@@ -1,0 +1,11 @@
+<div class="admin-nav">
+    <nav>
+        <NavLink href="/admin" Match="NavLinkMatch.All">Beats</NavLink>
+        <NavLink href="/admin/beats/new">+ Upload</NavLink>
+        <NavLink href="/admin/orders">Sales</NavLink>
+    </nav>
+    <form method="post" action="/account/logout">
+        <AntiforgeryToken/>
+        <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
+    </form>
+</div>

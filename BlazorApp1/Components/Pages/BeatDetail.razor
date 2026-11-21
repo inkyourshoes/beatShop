@@ -1,0 +1,162 @@
+@page "/beats/{Slug}"
+@inject AppDbContext Db
+@inject IOptions<StoreOptions> StoreOpt
+@inject IOptions<PayPalOptions> PayPalOpt
+
+@if (beat is null)
+{
+    <PageTitle>Beat not found</PageTitle>
+    <section class="container page-head">
+        <h1>Beat not found</h1>
+        <p class="muted">It may have been sold or removed. <a href="/beats">Back to the cabinet →</a></p>
+    </section>
+}
+else
+{
+    <PageTitle>@beat.Title (Prod. @Store.ProducerName)</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@(beat.Description ?? $"{beat.Title} — prod. {Store.ProducerName}")"/>
+        <meta property="og:title" content="@beat.Title (Prod. @Store.ProducerName)"/>
+        @if (beat.CoverFile is not null) { <meta property="og:image" content="/media/cover/@beat.Id"/> }
+    </HeadContent>
+
+    <section class="container beat-detail">
+        <div class="beat-detail-art">
+            <CoverArt Beat="beat"/>
+            <PlayButton Beat="beat" Class="play-overlay play-lg"/>
+        </div>
+
+        <div class="beat-detail-info">
+            <a href="/beats" class="link-arrow">← @Store.CatalogName</a>
+            <h1>@beat.Title</h1>
+            <p class="muted">Prod. by @Store.ProducerName</p>
+
+            <div class="stat-chips">
+                @if (beat.Bpm is { } bpm) { <span class="chip">@bpm BPM</span> }
+                @if (!string.IsNullOrEmpty(beat.Key)) { <span class="chip">@beat.Key</span> }
+                @if (!string.IsNullOrEmpty(beat.Genre)) { <span class="chip">@beat.Genre</span> }
+                @if (!string.IsNullOrEmpty(beat.Mood)) { <span class="chip">@beat.Mood</span> }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(beat.Description))
+            {
+                <p class="beat-desc">@beat.Description</p>
+            }
+
+            <div class="beat-row-tags">
+                @foreach (var tag in beat.TagList)
+                {
+                    <a class="tag" href="/beats?q=@Uri.EscapeDataString(tag)">#@tag</a>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="container section" id="buy">
+        <h2>Get this beat</h2>
+
+        @if (!beat.IsAvailable)
+        {
+            <div class="notice">This beat has been sold exclusively and is no longer available.</div>
+        }
+        else
+        {
+            <div class="license-picker" data-checkout data-beat-id="@beat.Id"
+                 data-client-id="@PayPalOpt.Value.ClientId" data-currency="@Store.Currency">
+                <label class="license-option">
+                    <input type="radio" name="license" value="lease" checked
+                           data-price="@Money.Format(leasePrice, Store.Currency)" data-name="@Licensing.LeaseName"/>
+                    <div class="license-card">
+                        <div class="license-top">
+                            <span class="license-name">@Licensing.LeaseName</span>
+                            <span class="license-price">@Money.Format(leasePrice, Store.Currency)</span>
+                        </div>
+                        <ul>@foreach (var t in Licensing.LeaseTerms) { <li>@t</li> }</ul>
+                    </div>
+                </label>
+
+                @if (beat.ExclusivePrice is { } exclusive)
+                {
+                    <label class="license-option">
+                        <input type="radio" name="license" value="exclusive"
+                               data-price="@Money.Format(exclusive, Store.Currency)" data-name="@Licensing.ExclusiveName"/>
+                        <div class="license-card license-exclusive">
+                            <div class="license-top">
+                                <span class="license-name">@Licensing.ExclusiveName</span>
+                                <span class="license-price">@Money.Format(exclusive, Store.Currency)</span>
+                            </div>
+                            <ul>@foreach (var t in Licensing.ExclusiveTerms) { <li>@t</li> }</ul>
+                        </div>
+                    </label>
+                }
+                else
+                {
+                    <a class="license-option" href="@ContactUrl" target="_blank" rel="noopener">
+                        <div class="license-card license-exclusive">
+                            <div class="license-top">
+                                <span class="license-name">@Licensing.ExclusiveName</span>
+                                <span class="license-price small">Make an offer →</span>
+                            </div>
+                            <ul>@foreach (var t in Licensing.ExclusiveTerms) { <li>@t</li> }</ul>
+                        </div>
+                    </a>
+                }
+            </div>
+
+            <div class="checkout-box has-peeker">
+                <Peeker Spot="checkout" Class="peeker-checkout"/>
+                <div class="checkout-summary">
+                    <span class="muted">Selected</span>
+                    <strong id="checkout-name"></strong>
+                    <span id="checkout-price" class="checkout-price"></span>
+                </div>
+                @if (PayPalOpt.Value.IsConfigured)
+                {
+                    <div id="paypal-buttons" class="paypal-buttons"></div>
+                    <div id="checkout-error" class="notice notice-error" hidden></div>
+                    <p class="fine-print">Files are delivered instantly after payment. See <a href="/licenses">license details</a>.</p>
+                }
+                else
+                {
+                    <div class="notice">Online checkout is coming soon. To grab this beat now,
+                        <a href="@ContactUrl" target="_blank" rel="noopener">reach out</a>.</div>
+                }
+            </div>
+        }
+    </section>
+
+    @if (more.Count > 0)
+    {
+        <section class="container section">
+            <div class="section-head"><h2>More from the cabinet</h2></div>
+            <div class="card-grid">
+                @foreach (var b in more) { <BeatCard Beat="b"/> }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    private StoreOptions Store => StoreOpt.Value;
+    private Beat? beat;
+    private List<Beat> more = [];
+    private decimal leasePrice;
+
+    private string ContactUrl => !string.IsNullOrWhiteSpace(Store.ContactEmail)
+        ? $"mailto:{Store.ContactEmail}?subject={Uri.EscapeDataString("Exclusive rights: " + beat?.Title)}"
+        : Store.Instagram ?? "/#contact";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        beat = await Db.Beats.AsNoTracking().FirstOrDefaultAsync(b => b.Slug == Slug && b.IsPublished);
+        if (beat is null) return;
+
+        leasePrice = Licensing.LeasePrice(beat, Store);
+        more = await Db.Beats.AsNoTracking()
+            .Where(b => b.Id != beat.Id && b.IsPublished && !b.IsSoldExclusive)
+            .OrderByDescending(b => b.Genre == beat.Genre).ThenByDescending(b => b.CreatedUtc)
+            .Take(4).ToListAsync();
+    }
+}

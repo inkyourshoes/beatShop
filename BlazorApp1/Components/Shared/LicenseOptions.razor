@@ -1,0 +1,13 @@
+@* The two ways to buy a beat — no price lists, just what each one gets you. *@
+<div class="option-grid">
+    <div class="option">
+        <h3>@Licensing.LeaseName</h3>
+        <p class="muted">Get the beat for your project and keep it moving.</p>
+        <ul>@foreach (var t in Licensing.LeaseTerms) { <li>@t</li> }</ul>
+    </div>
+    <div class="option option-exclusive">
+        <h3>@Licensing.ExclusiveName</h3>
+        <p class="muted">Make it yours and yours only.</p>
+        <ul>@foreach (var t in Licensing.ExclusiveTerms) { <li>@t</li> }</ul>
+    </div>
+</div>

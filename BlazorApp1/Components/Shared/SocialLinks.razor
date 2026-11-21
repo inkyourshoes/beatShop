@@ -1,0 +1,28 @@
+@inject IOptions<StoreOptions> StoreOpt
+
+<div class="socials">
+    @foreach (var (label, url) in Links)
+    {
+        <a href="@url" target="_blank" rel="noopener" class="social">@label</a>
+    }
+    @if (!string.IsNullOrWhiteSpace(StoreOpt.Value.ContactEmail))
+    {
+        <a href="mailto:@StoreOpt.Value.ContactEmail" class="social">Email</a>
+    }
+</div>
+
+@code {
+    private IEnumerable<(string Label, string Url)> Links
+    {
+        get
+        {
+            var s = StoreOpt.Value;
+            if (!string.IsNullOrWhiteSpace(s.Instagram)) yield return ($"@{InstagramHandle(s.Instagram)}", s.Instagram);
+            if (!string.IsNullOrWhiteSpace(s.YouTube)) yield return ("YouTube", s.YouTube);
+            if (!string.IsNullOrWhiteSpace(s.TikTok)) yield return ("TikTok", s.TikTok);
+            if (!string.IsNullOrWhiteSpace(s.Twitter)) yield return ("X", s.Twitter);
+        }
+    }
+
+    private static string InstagramHandle(string url) => url.TrimEnd('/').Split('/').Last();
+}

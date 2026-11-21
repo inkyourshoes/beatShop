@@ -1,0 +1,114 @@
+@page "/admin/beats/new"
+@page "/admin/beats/{Id:int}"
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject IOptions<StoreOptions> StoreOpt
+@inject IOptions<StorageOptions> StorageOpt
+
+<PageTitle>@(IsNew ? "Upload beat" : $"Edit {beat?.Title}")</PageTitle>
+<HeadContent><meta name="robots" content="noindex"/></HeadContent>
+
+<section class="container admin narrow">
+    <AdminNav/>
+
+    @if (beat is null)
+    {
+        <h1>Beat not found</h1>
+    }
+    else
+    {
+        <h1>@(IsNew ? "Upload a beat" : beat.Title)</h1>
+        @if (Error is not null) { <div class="notice notice-error">@Error</div> }
+
+        <form method="post" action="/admin/beats/save" enctype="multipart/form-data" class="form" data-upload-form>
+            <AntiforgeryToken/>
+            <input type="hidden" name="Id" value="@beat.Id"/>
+
+            <fieldset class="panel">
+                <legend>Audio & artwork</legend>
+                <p class="muted small">Upload a <strong>tagged</strong> preview for the store, plus the clean files buyers receive. Max @StorageOpt.Value.MaxUploadMegabytes MB per upload.</p>
+                <FileField Name="Preview" Label="Preview (tagged MP3) — what visitors hear" Kind="BeatFileKind.Preview" Current="@beat.PreviewFile" Required="IsNew"/>
+                <FileField Name="Cover" Label="Cover art (square JPG/PNG)" Kind="BeatFileKind.Cover" Current="@beat.CoverFile"/>
+                <FileField Name="Mp3" Label="Untagged MP3 (for buyers)" Kind="BeatFileKind.Mp3" Current="@beat.Mp3File"/>
+                <FileField Name="Wav" Label="Untagged WAV (for buyers)" Kind="BeatFileKind.Wav" Current="@beat.WavFile"/>
+                <FileField Name="Stems" Label="Track stems (ZIP)" Kind="BeatFileKind.Stems" Current="@beat.StemsFile"/>
+            </fieldset>
+
+            <fieldset class="panel">
+                <legend>Details</legend>
+                <label>Title<input name="Title" value="@beat.Title" required maxlength="100"/></label>
+                <div class="form-row">
+                    <label>BPM<input name="Bpm" type="number" inputmode="numeric" min="1" max="399" value="@beat.Bpm"/></label>
+                    <label>Key<input name="Key" value="@beat.Key" placeholder="e.g. C# minor" list="keys"/></label>
+                </div>
+                <div class="form-row">
+                    <label>Genre<input name="Genre" value="@beat.Genre" placeholder="Trap, Drill, R&B…" list="genres"/></label>
+                    <label>Mood<input name="Mood" value="@beat.Mood" placeholder="Dark, Chill, Hype…" list="moods"/></label>
+                </div>
+                <label>Tags (comma separated)<input name="Tags" value="@beat.Tags" placeholder="808, piano, travis scott type beat"/></label>
+                <label>Description<textarea name="Description" rows="3">@beat.Description</textarea></label>
+            </fieldset>
+
+            <fieldset class="panel">
+                <legend>Selling</legend>
+                <div class="form-row">
+                    <label>Lease price (@StoreOpt.Value.Currency)
+                        <input name="LeasePrice" type="number" step="0.01" min="0" inputmode="decimal"
+                               value="@((beat.LeasePrice ?? StoreOpt.Value.DefaultLeasePrice).ToString("0.00"))"/>
+                    </label>
+                    <label>Exclusive price (@StoreOpt.Value.Currency)
+                        <input name="ExclusivePrice" type="number" step="0.01" min="0" inputmode="decimal"
+                               value="@beat.ExclusivePrice?.ToString("0.00")" placeholder="Empty = make an offer"/>
+                    </label>
+                </div>
+                <p class="muted small">Leave exclusive empty and buyers will see "Make an offer", which links to your email or Instagram.</p>
+                <div class="checks">
+                    <label class="check"><input type="checkbox" name="IsPublished" value="true" checked="@beat.IsPublished"/> Published (visible in store)</label>
+                    <label class="check"><input type="checkbox" name="IsFeatured" value="true" checked="@beat.IsFeatured"/> Featured on home page</label>
+                </div>
+                @if (beat.IsSoldExclusive) { <div class="notice">This beat was sold exclusively and is hidden from the store.</div> }
+            </fieldset>
+
+            <div class="upload-progress" hidden>
+                <div class="upload-bar"><div></div></div>
+                <span class="upload-label">Uploading…</span>
+            </div>
+
+            <button class="btn btn-lg btn-block" type="submit">@(IsNew ? "Upload beat" : "Save changes")</button>
+        </form>
+
+        @if (!IsNew)
+        {
+            <form method="post" action="/admin/beats/@beat.Id/delete" class="danger-zone"
+                  onsubmit="return confirm('Delete this beat permanently? (Beats with sales are hidden instead, so buyers keep access.)')">
+                <AntiforgeryToken/>
+                <button class="btn btn-danger btn-sm" type="submit">Delete beat</button>
+            </form>
+        }
+
+        <datalist id="genres">@foreach (var g in genres) { <option value="@g"></option> }</datalist>
+        <datalist id="moods">@foreach (var m in moods) { <option value="@m"></option> }</datalist>
+        <datalist id="keys">@foreach (var k in Keys) { <option value="@k"></option> }</datalist>
+    }
+</section>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    private Beat? beat;
+    private List<string> genres = [];
+    private List<string> moods = [];
+    private bool IsNew => Id is null;
+
+    private static readonly string[] Keys =
+        new[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
+            .SelectMany(n => new[] { $"{n} minor", $"{n} major" }).ToArray();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        beat = IsNew ? new Beat { IsPublished = true } : await Db.Beats.AsNoTracking().FirstOrDefaultAsync(b => b.Id == Id);
+        genres = await Db.Beats.Where(b => b.Genre != null).Select(b => b.Genre!).Distinct().ToListAsync();
+        moods = await Db.Beats.Where(b => b.Mood != null).Select(b => b.Mood!).Distinct().ToListAsync();
+    }
+}

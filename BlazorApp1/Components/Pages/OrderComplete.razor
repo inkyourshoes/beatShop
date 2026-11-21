@@ -1,0 +1,51 @@
+@page "/order/{Token}"
+@inject AppDbContext Db
+@inject IOptions<StoreOptions> StoreOpt
+
+<PageTitle>Your download — @StoreOpt.Value.Name</PageTitle>
+<HeadContent><meta name="robots" content="noindex"/></HeadContent>
+
+<section class="container narrow page-head">
+    @if (order?.Beat is null)
+    {
+        <h1>Order not found</h1>
+        <p class="muted">Check that you copied the full link. If you paid and can't find your download, contact us@(Email is null ? "." : "")
+            @if (Email is not null) { <a href="mailto:@Email">@Email</a> }</p>
+    }
+    else
+    {
+        <p class="eyebrow">Payment complete</p>
+        <h1>Thank you!</h1>
+        <p class="muted">You purchased the <strong>@order.LicenseName</strong> for <strong>@order.Beat.Title</strong>
+            (@Money.Format(order.Amount, order.Currency)).</p>
+
+        <div class="notice">Bookmark this page — it's your receipt and download link.</div>
+
+        <div class="downloads">
+            @if (order.IncludesMp3 && order.Beat.Mp3File is not null) { <a class="btn btn-lg" href="/download/@Token/mp3">Download MP3</a> }
+            @if (order.IncludesWav && order.Beat.WavFile is not null) { <a class="btn btn-lg" href="/download/@Token/wav">Download WAV</a> }
+            @if (order.IncludesStems && order.Beat.StemsFile is not null) { <a class="btn btn-lg" href="/download/@Token/stems">Download Stems</a> }
+        </div>
+
+        @if (MissingFiles)
+        {
+            <p class="muted">Some files for this license are still being prepared and will appear here shortly.
+                @if (Email is not null) { <span>Questions? <a href="mailto:@Email">@Email</a></span> }</p>
+        }
+
+        <p class="fine-print">Order #@order.Id · @order.PaidUtc?.ToString("MMM d, yyyy") · PayPal transaction @order.PayPalCaptureId</p>
+    }
+</section>
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+    private Order? order;
+    private string? Email => string.IsNullOrWhiteSpace(StoreOpt.Value.ContactEmail) ? null : StoreOpt.Value.ContactEmail;
+
+    private bool MissingFiles => order?.Beat is { } b &&
+        ((order.IncludesMp3 && b.Mp3File is null) || (order.IncludesWav && b.WavFile is null) || (order.IncludesStems && b.StemsFile is null));
+
+    protected override async Task OnParametersSetAsync() =>
+        order = await Db.Orders.AsNoTracking().Include(o => o.Beat)
+            .FirstOrDefaultAsync(o => o.DownloadToken == Token && o.Status == OrderStatus.Paid);
+}

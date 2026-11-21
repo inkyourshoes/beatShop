@@ -1,0 +1,93 @@
+@page "/beats"
+@inject AppDbContext Db
+@inject IOptions<StoreOptions> StoreOpt
+
+<PageTitle>@StoreOpt.Value.CatalogName — @StoreOpt.Value.ProducerName</PageTitle>
+
+<section class="container page-head">
+    <p class="eyebrow">Beats by @StoreOpt.Value.ProducerName</p>
+    <h1>@StoreOpt.Value.CatalogName</h1>
+    <p class="muted">@results.Count beat@(results.Count == 1 ? "" : "s") @(IsFiltered ? "match your search" : "available")</p>
+</section>
+
+<section class="container">
+    <div class="has-peeker">
+    <Peeker Spot="cabinet" Class="peeker-cabinet"/>
+    <form class="filters" method="get" action="/beats">
+        <input name="q" type="search" value="@Q" placeholder="Search title, tag, mood…" aria-label="Search"/>
+        <select name="genre" aria-label="Genre">
+            <option value="">All genres</option>
+            @foreach (var g in genres) { <option value="@g" selected="@(g == Genre)">@g</option> }
+        </select>
+        <select name="mood" aria-label="Mood">
+            <option value="">All moods</option>
+            @foreach (var m in moods) { <option value="@m" selected="@(m == Mood)">@m</option> }
+        </select>
+        <select name="sort" aria-label="Sort">
+            <option value="new" selected="@(Sort is null or "new")">Newest</option>
+            <option value="popular" selected="@(Sort == "popular")">Most played</option>
+            <option value="bpm-asc" selected="@(Sort == "bpm-asc")">BPM ↑</option>
+            <option value="bpm-desc" selected="@(Sort == "bpm-desc")">BPM ↓</option>
+            <option value="title" selected="@(Sort == "title")">A–Z</option>
+        </select>
+        <button class="btn" type="submit">Filter</button>
+        @if (IsFiltered) { <a class="btn btn-ghost" href="/beats">Clear</a> }
+    </form>
+    </div>
+
+    @if (results.Count == 0)
+    {
+        <div class="empty"><p>No beats found. Try a different search.</p></div>
+    }
+    else
+    {
+        <div class="tracklist">
+            @foreach (var beat in results)
+            {
+                <BeatRow Beat="beat"/>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Q { get; set; }
+    [SupplyParameterFromQuery] public string? Genre { get; set; }
+    [SupplyParameterFromQuery] public string? Mood { get; set; }
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+
+    private List<Beat> results = [];
+    private List<string> genres = [];
+    private List<string> moods = [];
+
+    private bool IsFiltered => !string.IsNullOrWhiteSpace(Q) || !string.IsNullOrEmpty(Genre) || !string.IsNullOrEmpty(Mood);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var available = Db.Beats.AsNoTracking().Where(b => b.IsPublished && !b.IsSoldExclusive);
+
+        genres = await available.Where(b => b.Genre != null).Select(b => b.Genre!).Distinct().OrderBy(g => g).ToListAsync();
+        moods = await available.Where(b => b.Mood != null).Select(b => b.Mood!).Distinct().OrderBy(m => m).ToListAsync();
+
+        var query = available;
+        if (!string.IsNullOrWhiteSpace(Q))
+        {
+            var term = $"%{Q.Trim()}%";
+            query = query.Where(b => EF.Functions.Like(b.Title, term) || EF.Functions.Like(b.Tags ?? "", term)
+                                     || EF.Functions.Like(b.Genre ?? "", term) || EF.Functions.Like(b.Mood ?? "", term)
+                                     || EF.Functions.Like(b.Key ?? "", term));
+        }
+        if (!string.IsNullOrEmpty(Genre)) query = query.Where(b => b.Genre == Genre);
+        if (!string.IsNullOrEmpty(Mood)) query = query.Where(b => b.Mood == Mood);
+
+        query = Sort switch
+        {
+            "popular" => query.OrderByDescending(b => b.PlayCount),
+            "bpm-asc" => query.OrderBy(b => b.Bpm),
+            "bpm-desc" => query.OrderByDescending(b => b.Bpm),
+            "title" => query.OrderBy(b => b.Title),
+            _ => query.OrderByDescending(b => b.CreatedUtc)
+        };
+        results = await query.ToListAsync();
+    }
+}

@@ -1,0 +1,21 @@
+<div class="beat-row">
+    <PlayButton Beat="Beat"/>
+    <CoverArt Beat="Beat" Class="cover-sm"/>
+    <div class="beat-row-main">
+        <a href="/beats/@Beat.Slug" class="beat-row-title">@Beat.Title</a>
+        <div class="beat-row-tags">
+            @foreach (var tag in Beat.TagList.Take(3))
+            {
+                <a class="tag" href="/beats?q=@Uri.EscapeDataString(tag)">#@tag</a>
+            }
+        </div>
+    </div>
+    <div class="beat-row-stat hide-sm">@(Beat.Bpm?.ToString() ?? "—")<small>BPM</small></div>
+    <div class="beat-row-stat hide-sm">@(Beat.Key ?? "—")<small>Key</small></div>
+    <div class="beat-row-stat hide-md">@(Beat.Genre ?? "—")<small>Genre</small></div>
+    <a href="/beats/@Beat.Slug#buy" class="btn btn-sm">Buy</a>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Beat Beat { get; set; } = null!;
+}

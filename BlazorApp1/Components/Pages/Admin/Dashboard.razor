@@ -1,0 +1,96 @@
+@page "/admin"
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject IOptions<StoreOptions> StoreOpt
+@inject IOptions<PayPalOptions> PayPalOpt
+
+<PageTitle>Dashboard</PageTitle>
+<HeadContent><meta name="robots" content="noindex"/></HeadContent>
+
+<section class="container admin">
+    <AdminNav/>
+
+    @if (Saved is not null) { <div class="notice notice-ok">Saved: @Saved</div> }
+    @if (!PayPalOpt.Value.IsConfigured)
+    {
+        <div class="notice">PayPal isn't connected yet, so buyers can't check out. Add the PayPal Client ID and Secret (see README.md).</div>
+    }
+
+    <div class="stats">
+        <div class="stat"><span>Revenue</span><strong>@Money.Format(revenue, StoreOpt.Value.Currency)</strong></div>
+        <div class="stat"><span>Last 30 days</span><strong>@Money.Format(revenue30, StoreOpt.Value.Currency)</strong></div>
+        <div class="stat"><span>Sales</span><strong>@salesCount</strong></div>
+        <div class="stat"><span>Plays</span><strong>@beats.Sum(b => b.PlayCount)</strong></div>
+    </div>
+
+    <div class="section-head">
+        <h1>Your beats (@beats.Count)</h1>
+        <a class="btn" href="/admin/beats/new">+ Upload beat</a>
+    </div>
+
+    @if (beats.Count == 0)
+    {
+        <div class="empty"><p>No beats yet. Tap <strong>Upload beat</strong> to add the first one.</p></div>
+    }
+
+    <div class="admin-list">
+        @foreach (var beat in beats)
+        {
+            <div class="admin-item">
+                <CoverArt Beat="beat" Class="cover-sm"/>
+                <div class="admin-item-main">
+                    <a href="/admin/beats/@beat.Id" class="beat-row-title">@beat.Title</a>
+                    <div class="admin-badges">
+                        @if (beat.IsSoldExclusive) { <span class="badge badge-sold">Sold exclusive</span> }
+                        else if (beat.IsPublished) { <span class="badge badge-live">Live</span> }
+                        else { <span class="badge">Hidden</span> }
+                        @if (beat.IsFeatured) { <span class="badge badge-feat">Featured</span> }
+                        <span class="muted small">@beat.PlayCount plays · @(sales.GetValueOrDefault(beat.Id)) sold</span>
+                    </div>
+                    <div class="admin-files muted small">
+                        @FileFlag("Preview", beat.PreviewFile) @FileFlag("MP3", beat.Mp3File) @FileFlag("WAV", beat.WavFile) @FileFlag("Stems", beat.StemsFile)
+                    </div>
+                </div>
+                <div class="admin-actions">
+                    <a class="btn btn-sm" href="/admin/beats/@beat.Id">Edit</a>
+                    <form method="post" action="/admin/beats/@beat.Id/toggle/published">
+                        <AntiforgeryToken/>
+                        <button class="btn btn-sm btn-ghost">@(beat.IsPublished ? "Hide" : "Publish")</button>
+                    </form>
+                    <form method="post" action="/admin/beats/@beat.Id/toggle/featured">
+                        <AntiforgeryToken/>
+                        <button class="btn btn-sm btn-ghost">@(beat.IsFeatured ? "Unfeature" : "Feature")</button>
+                    </form>
+                    @if (beat.IsPublished && !beat.IsSoldExclusive)
+                    {
+                        <a class="btn btn-sm btn-ghost" href="/beats/@beat.Slug" target="_blank">View</a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Saved { get; set; }
+
+    private List<Beat> beats = [];
+    private Dictionary<int, int> sales = [];
+    private decimal revenue, revenue30;
+    private int salesCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        beats = await Db.Beats.AsNoTracking().OrderByDescending(b => b.CreatedUtc).ToListAsync();
+        var paid = await Db.Orders.AsNoTracking().Where(o => o.Status == OrderStatus.Paid)
+            .Select(o => new { o.BeatId, o.Amount, o.PaidUtc }).ToListAsync();
+
+        salesCount = paid.Count;
+        revenue = paid.Sum(o => o.Amount);
+        revenue30 = paid.Where(o => o.PaidUtc > DateTime.UtcNow.AddDays(-30)).Sum(o => o.Amount);
+        sales = paid.GroupBy(o => o.BeatId).ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    private static RenderFragment FileFlag(string label, string? file) =>
+        @<span class="@(file is null ? "file-missing" : "file-ok")">@(file is null ? "✕" : "✓") @label</span>;
+}

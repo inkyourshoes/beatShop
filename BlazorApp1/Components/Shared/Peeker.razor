@@ -1,0 +1,10 @@
+@* A hidden character peeking over the edge of whatever he's placed in.
+   The parent needs position: relative. Spot = unique name (tracks which ones were found). *@
+<span class="peeker @Class" data-peeker="@Spot" aria-hidden="true">
+    <svg viewBox="0 0 80 72"><PeekerArt/></svg>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Spot { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+}

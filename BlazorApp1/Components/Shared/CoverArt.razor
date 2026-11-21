@@ -1,0 +1,22 @@
+@if (Beat.CoverFile is not null)
+{
+    <img class="cover @Class" src="/media/cover/@Beat.Id?v=@Version" alt="@Beat.Title cover art" loading="lazy"/>
+}
+else
+{
+    <div class="cover cover-fallback @Class" style="--hue:@Hue" aria-hidden="true">
+        <span>@Initials</span>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Beat Beat { get; set; } = null!;
+    [Parameter] public string? Class { get; set; }
+
+    // Changes whenever a new cover is uploaded, busting browser caches.
+    private string Version => Beat.CoverFile is { Length: > 8 } f ? Path.GetFileNameWithoutExtension(f)[^8..] : "0";
+    private int Hue => Beat.Title.Sum(c => c) * 37 % 360; // stable across restarts, unlike GetHashCode
+
+    private string Initials => string.Concat(Beat.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(w => char.ToUpperInvariant(w[0])));
+}

@@ -1,0 +1,34 @@
+@page "/licenses"
+@inject IOptions<StoreOptions> StoreOpt
+
+<PageTitle>Licensing — @StoreOpt.Value.ProducerName</PageTitle>
+
+<section class="container page-head">
+    <p class="eyebrow">Keep it simple</p>
+    <h1>Two ways to buy</h1>
+    <p class="muted">Every beat in @StoreOpt.Value.CatalogName can be leased or bought outright. Prices are on each beat's page.</p>
+</section>
+
+<section class="container">
+    <LicenseOptions/>
+</section>
+
+<section class="container section faq">
+    <h2>FAQ</h2>
+    <details>
+        <summary>How do I get my files?</summary>
+        <p>As soon as your PayPal payment goes through, you're taken to a download page. Bookmark it. It's your receipt, and you can re-download any time.</p>
+    </details>
+    <details>
+        <summary>What's the difference between a lease and exclusive?</summary>
+        <p>A lease lets you use the beat while it stays available to other artists. Exclusive rights make you the only one. The beat comes off the store after purchase, though anyone who already leased it keeps their lease.</p>
+    </details>
+    <details>
+        <summary>Do I have to credit the producer?</summary>
+        <p>Yes. Please credit "Prod. by @StoreOpt.Value.ProducerName" in your song title or description.</p>
+    </details>
+    <details>
+        <summary>I leased a beat. Can I upgrade to exclusive?</summary>
+        <p>Yes. Reach out and we'll work it out.</p>
+    </details>
+</section>

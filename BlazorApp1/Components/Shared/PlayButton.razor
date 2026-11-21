@@ -1,0 +1,22 @@
+@if (Beat.PreviewFile is not null)
+{
+    <button type="button" class="play-btn @Class" aria-label="Play @Beat.Title"
+            data-play
+            data-id="@Beat.Id"
+            data-src="/media/preview/@Beat.Id"
+            data-title="@Beat.Title"
+            data-meta="@Meta"
+            data-cover="@(Beat.CoverFile is null ? "" : $"/media/cover/{Beat.Id}")"
+            data-href="/beats/@Beat.Slug">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+    </button>
+}
+
+@code {
+    [Parameter, EditorRequired] public Beat Beat { get; set; } = null!;
+    [Parameter] public string? Class { get; set; }
+
+    private string Meta => string.Join(" · ", new[] { Beat.Bpm is { } b ? $"{b} BPM" : null, Beat.Key, Beat.Genre }
+        .Where(x => !string.IsNullOrEmpty(x)));
+}

@@ -1,0 +1,29 @@
+@page "/admin/login"
+@inject IOptions<AdminOptions> AdminOpt
+
+<PageTitle>Producer login</PageTitle>
+<HeadContent><meta name="robots" content="noindex"/></HeadContent>
+
+<section class="container auth-box">
+    <h1>Producer login</h1>
+    @if (string.IsNullOrEmpty(AdminOpt.Value.Password))
+    {
+        <div class="notice notice-error">The admin password isn't set. Set the <code>Admin__Password</code> environment variable (or user-secret) and restart the site.</div>
+    }
+    else
+    {
+        @if (Error is not null) { <div class="notice notice-error">Wrong username or password.</div> }
+        <form method="post" action="/account/login" class="form">
+            <AntiforgeryToken/>
+            <input type="hidden" name="returnUrl" value="@ReturnUrl"/>
+            <label>Username<input name="username" autocomplete="username" required autocapitalize="off"/></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required/></label>
+            <button class="btn btn-lg btn-block" type="submit">Log in</button>
+        </form>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+}

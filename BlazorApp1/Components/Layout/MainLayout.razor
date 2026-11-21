@@ -1,0 +1,83 @@
+@inherits LayoutComponentBase
+@inject IOptions<StoreOptions> StoreOpt
+
+<header class="site-header">
+    <div class="container header-inner">
+        <a class="brand" href="/">@Store.Name</a>
+        <Peeker Spot="header" Class="peeker-header"/>
+
+        <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle menu"/>
+        <label for="nav-toggle" class="nav-burger" aria-hidden="true"><span></span></label>
+
+        <nav class="site-nav">
+            <NavLink href="/" Match="NavLinkMatch.All">Home</NavLink>
+            <NavLink href="/beats">Beats</NavLink>
+            <NavLink href="/licenses">Licensing</NavLink>
+            <a href="/#about">About</a>
+            <a href="/#contact">Contact</a>
+            <AuthorizeView>
+                <NavLink href="/admin" class="nav-admin">Dashboard</NavLink>
+            </AuthorizeView>
+        </nav>
+    </div>
+</header>
+
+<main class="site-main">
+    @Body
+</main>
+
+<footer class="site-footer">
+    <div class="container footer-inner has-peeker">
+        <Peeker Spot="footer" Class="peeker-footer"/>
+        <div>
+            <div class="brand">@Store.Name</div>
+            <p class="muted">@Store.CatalogName · © @DateTime.Now.Year @Store.ProducerName</p>
+        </div>
+        <SocialLinks/>
+    </div>
+</footer>
+
+@* data-permanent keeps the player (and the playing audio) alive across page navigations *@
+<div id="player" class="player" data-permanent hidden>
+    <audio id="player-audio" preload="none"></audio>
+    <Peeker Spot="player" Class="peeker-player"/>
+    <div class="player-progress" id="player-progress"><div class="player-progress-fill"></div></div>
+    <div class="container player-inner">
+        <div class="player-track">
+            <img id="player-cover" class="player-cover" alt=""/>
+            <div class="player-text">
+                <a id="player-title" class="player-title" href="#"></a>
+                <div id="player-meta" class="player-meta"></div>
+            </div>
+        </div>
+        <div class="player-controls">
+            <button class="icon-btn" id="player-prev" aria-label="Previous">
+                <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            </button>
+            <button class="icon-btn play-main" id="player-toggle" aria-label="Play/Pause">
+                <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+            </button>
+            <button class="icon-btn" id="player-next" aria-label="Next">
+                <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            </button>
+        </div>
+        <div class="player-right">
+            <span id="player-time" class="player-time">0:00 / 0:00</span>
+            <input id="player-volume" class="player-volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"/>
+            <a id="player-buy" class="btn btn-sm" href="#">Buy</a>
+        </div>
+    </div>
+</div>
+
+<div id="peek-toast" class="peek-toast" role="status" aria-live="polite" data-permanent></div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private StoreOptions Store => StoreOpt.Value;
+}

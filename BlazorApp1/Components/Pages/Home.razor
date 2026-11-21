@@ -1,0 +1,112 @@
+@page "/"
+@inject AppDbContext Db
+@inject IOptions<StoreOptions> StoreOpt
+
+<PageTitle>@Store.ProducerName — @Store.CatalogName</PageTitle>
+<HeadContent><meta name="description" content="@Store.CatalogName by @Store.ProducerName. @Store.Tagline"/></HeadContent>
+
+<section class="hero">
+    @if (!string.IsNullOrWhiteSpace(Store.HeroImage))
+    {
+        <div class="hero-photo" style="background-image:url('@Store.HeroImage')" aria-hidden="true"></div>
+    }
+    else
+    {
+        <MixerBackdrop/>
+    }
+    <div class="hero-shade" aria-hidden="true"></div>
+
+    <div class="container hero-inner">
+        <p class="eyebrow">@Store.CatalogName</p>
+        <h1 class="hero-title">@Store.ProducerName</h1>
+        <p class="hero-tagline">@Store.Tagline</p>
+
+        <form class="hero-search" action="/beats" method="get">
+            <input name="q" type="search" placeholder="Search beats, genres, moods…" aria-label="Search beats"/>
+            <button class="btn" type="submit">Search</button>
+        </form>
+        <a class="hero-cta" href="/beats">Open the cabinet →</a>
+    </div>
+</section>
+
+@if (featured.Count > 0)
+{
+    <section class="section container">
+        <div class="section-head has-peeker">
+            <h2>Featured</h2>
+            <a href="/beats" class="link-arrow">All beats →</a>
+            <Peeker Spot="featured" Class="peeker-featured"/>
+        </div>
+        <div class="card-grid">
+            @foreach (var beat in featured)
+            {
+                <BeatCard Beat="beat"/>
+            }
+        </div>
+    </section>
+}
+
+<section class="section container">
+    <div class="section-head">
+        <h2>Fresh from the cabinet</h2>
+        <a href="/beats" class="link-arrow">Browse all →</a>
+    </div>
+    @if (latest.Count == 0)
+    {
+        <div class="empty">
+            <p>New beats are being mixed right now. Check back soon.</p>
+        </div>
+    }
+    else
+    {
+        <div class="tracklist">
+            @foreach (var beat in latest)
+            {
+                <BeatRow Beat="beat"/>
+            }
+        </div>
+    }
+</section>
+
+<section class="section container">
+    <div class="section-head">
+        <h2>Two ways to buy</h2>
+        <a href="/licenses" class="link-arrow">License details →</a>
+    </div>
+    <LicenseOptions/>
+</section>
+
+<section id="about" class="section container about">
+    <div>
+        <p class="eyebrow">About</p>
+        <h2>@Store.ProducerName</h2>
+    </div>
+    <p class="about-text">@Store.About</p>
+</section>
+
+<section id="contact" class="section container contact">
+    <h2>Custom beats & collabs</h2>
+    <p class="muted">Need something built from scratch, or want to talk exclusive rights? Hit me up.</p>
+    @if (!string.IsNullOrWhiteSpace(Store.ContactEmail))
+    {
+        <a class="btn btn-lg" href="mailto:@Store.ContactEmail">@Store.ContactEmail</a>
+    }
+    else if (!string.IsNullOrWhiteSpace(Store.Instagram))
+    {
+        <a class="btn btn-lg" href="@Store.Instagram" target="_blank" rel="noopener">DM on Instagram</a>
+    }
+    <SocialLinks/>
+</section>
+
+@code {
+    private StoreOptions Store => StoreOpt.Value;
+    private List<Beat> featured = [];
+    private List<Beat> latest = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var available = Db.Beats.AsNoTracking().Where(b => b.IsPublished && !b.IsSoldExclusive);
+        featured = await available.Where(b => b.IsFeatured).OrderByDescending(b => b.CreatedUtc).Take(8).ToListAsync();
+        latest = await available.OrderByDescending(b => b.CreatedUtc).Take(10).ToListAsync();
+    }
+}
