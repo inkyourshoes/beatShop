@@ -10,6 +10,7 @@ public class StoreOptions
     public string ProducerName { get; set; } = "Producer";
     public string Tagline { get; set; } = "Premium beats for serious artists.";
     public string About { get; set; } = "";
+    public string? AboutTagline { get; set; }
     public string? ContactEmail { get; set; }
     public string? Instagram { get; set; }
     public string? YouTube { get; set; }
@@ -17,8 +18,8 @@ public class StoreOptions
     public string? Twitter { get; set; }
     public string Currency { get; set; } = "USD";
 
-    /// <summary>Lease price used when a beat doesn't set its own.</summary>
-    public decimal DefaultLeasePrice { get; set; } = 29.99m;
+    /// <summary>Storewide MP3 Lease price, including MP3 and WAV delivery.</summary>
+    public decimal DefaultLeasePrice { get; set; } = 27.99m;
 
     /// <summary>Optional photo for the hero (e.g. "images/studio.jpg" in wwwroot). Empty = illustrated mixer.</summary>
     public string? HeroImage { get; set; }

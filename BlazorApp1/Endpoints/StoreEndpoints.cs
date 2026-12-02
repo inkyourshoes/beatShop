@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using BlazorApp1.Data;
 using BlazorApp1.Services;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -36,13 +37,16 @@ public static class StoreEndpoints
         }).DisableAntiforgery();
 
         // ---- PayPal checkout ----
-        app.MapPost("/api/checkout/create", async (CreateOrderRequest req, AppDbContext db, PayPalClient paypal,
+        app.MapPost("/api/checkout/create", async (CreateOrderRequest req, AppDbContext db, PayPalClient paypal, BeatFileStore files,
             IOptions<PayPalOptions> ppOpt, IOptions<StoreOptions> store) =>
         {
             if (!ppOpt.Value.IsConfigured) return Results.Problem("Checkout is not configured yet.", statusCode: 503);
 
             var beat = await db.Beats.FirstOrDefaultAsync(b => b.Id == req.BeatId);
             if (beat is null || !beat.IsAvailable) return Results.BadRequest("This beat is no longer available.");
+            if (files.ReadinessError(beat, req.Exclusive) is { } missing) return Results.Conflict(new { detail = missing });
+            if (await db.CheckoutClaims.AnyAsync(c => c.BeatId == beat.Id))
+                return Results.Conflict(new { detail = "Another payment for this beat is being checked. Please try again shortly." });
 
             var order = new Order
             {
@@ -63,47 +67,44 @@ public static class StoreEndpoints
                 order.Amount = Licensing.LeasePrice(beat, store.Value);
             }
 
-            order.PayPalOrderId = await paypal.CreateOrderAsync(order.Amount, order.Currency,
-                $"{beat.Title} - {order.LicenseName}", $"beat-{beat.Id}");
+            if (order.Amount <= 0) return Results.Problem("This beat’s price needs producer review.", statusCode: 503);
+            try
+            {
+                order.PayPalOrderId = await paypal.CreateOrderAsync(order.Amount, order.Currency,
+                    $"{beat.Title} - {order.LicenseName}", $"beat-{beat.Id}");
+            }
+            catch (PayPalException)
+            {
+                return Results.Problem("PayPal is unavailable. No payment was requested; please try again shortly.", statusCode: 503);
+            }
             db.Orders.Add(order);
             await db.SaveChangesAsync();
 
             return Results.Ok(new { id = order.PayPalOrderId });
-        });
+        }).RequireRateLimiting("checkout");
 
-        app.MapPost("/api/checkout/capture", async (CaptureOrderRequest req, AppDbContext db, PayPalClient paypal, ILoggerFactory logs) =>
+        app.MapPost("/api/checkout/capture", async (CaptureOrderRequest req, CheckoutService checkout) =>
         {
-            var order = await db.Orders.Include(o => o.Beat).FirstOrDefaultAsync(o => o.PayPalOrderId == req.OrderId);
-            if (order is null) return Results.NotFound();
-            if (order.Status == OrderStatus.Paid) return Results.Ok(new { redirect = $"/order/{order.DownloadToken}" });
+            var result = await checkout.ProcessAsync(req.OrderId, allowCapture: true);
+            return Results.Json(new { redirect = result.Redirect, detail = result.Message, restartCheckout = result.RestartCheckout }, statusCode: result.StatusCode);
+        }).RequireRateLimiting("checkout");
 
-            // Don't take money for an exclusive that sold while this buyer was checking out.
-            if (order.Beat is null || order.Beat.IsSoldExclusive)
-            {
-                order.Status = OrderStatus.Failed;
-                await db.SaveChangesAsync();
-                return Results.BadRequest("Sorry — this beat was just sold exclusively. You have not been charged.");
-            }
+        app.MapPost("/api/checkout/check", async (CaptureOrderRequest req, CheckoutService checkout) =>
+        {
+            var result = await checkout.ProcessAsync(req.OrderId, allowCapture: false);
+            return Results.Json(new { redirect = result.Redirect, detail = result.Message }, statusCode: result.StatusCode);
+        }).RequireRateLimiting("checkout");
 
-            var capture = await paypal.CaptureOrderAsync(order.PayPalOrderId);
-            if (!capture.Completed || capture.Amount != order.Amount || capture.Currency != order.Currency)
-            {
-                logs.CreateLogger("Checkout").LogWarning("Capture mismatch for order {Id}: {@Capture}", order.Id, capture);
-                order.Status = OrderStatus.Failed;
-                await db.SaveChangesAsync();
-                return Results.BadRequest("Payment could not be completed.");
-            }
-
-            order.Status = OrderStatus.Paid;
-            order.PaidUtc = DateTime.UtcNow;
-            order.PayPalCaptureId = capture.CaptureId;
-            order.BuyerEmail = capture.PayerEmail;
-            order.BuyerName = capture.PayerName;
-            if (order.IsExclusive) order.Beat.IsSoldExclusive = true;
-            await db.SaveChangesAsync();
-
-            return Results.Ok(new { redirect = $"/order/{order.DownloadToken}" });
-        });
+        app.MapPost("/admin/orders/{id:int}/check", async (int id, HttpContext http, IAntiforgery antiforgery,
+            AppDbContext db, CheckoutService checkout) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("Please reload the page and try again."); }
+            var reference = await db.Orders.Where(o => o.Id == id).Select(o => o.PayPalOrderId).FirstOrDefaultAsync();
+            if (reference is null) return Results.NotFound();
+            var result = await checkout.ProcessAsync(reference, allowCapture: false);
+            return Results.LocalRedirect($"/admin/orders?checked={result.StatusCode}");
+        }).RequireAuthorization();
 
         // ---- Paid downloads ----
         app.MapGet("/download/{token}/{kind}", async (string token, string kind, AppDbContext db, BeatFileStore files) =>

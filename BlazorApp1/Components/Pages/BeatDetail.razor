@@ -8,7 +8,7 @@
     <PageTitle>Beat not found</PageTitle>
     <section class="container page-head">
         <h1>Beat not found</h1>
-        <p class="muted">It may have been sold or removed. <a href="/beats">Back to the cabinet →</a></p>
+        <p class="muted">It may have been removed. <a href="/beats">Back to the cabinet →</a></p>
     </section>
 }
 else
@@ -29,6 +29,7 @@ else
         <div class="beat-detail-info">
             <a href="/beats" class="link-arrow">← @Store.CatalogName</a>
             <h1>@beat.Title</h1>
+            @if (beat.IsSoldExclusive) { <span class="badge badge-sold">Sold</span> }
             <p class="muted">Prod. by @Store.ProducerName</p>
 
             <div class="stat-chips">
@@ -53,11 +54,11 @@ else
     </section>
 
     <section class="container section" id="buy">
-        <h2>Get this beat</h2>
+        <h2>@(beat.IsSoldExclusive ? "Sold" : "Get this beat")</h2>
 
         @if (!beat.IsAvailable)
         {
-            <div class="notice">This beat has been sold exclusively and is no longer available.</div>
+            <div class="notice">This beat has been sold exclusively. No further leases or exclusive purchases are available.</div>
         }
         else
         {
@@ -103,6 +104,8 @@ else
                 }
             </div>
 
+            <LeaseTerms BeatTitle="@beat.Title"/>
+
             <div class="checkout-box has-peeker">
                 <Peeker Spot="checkout" Class="peeker-checkout"/>
                 <div class="checkout-summary">
@@ -114,6 +117,7 @@ else
                 {
                     <div id="paypal-buttons" class="paypal-buttons"></div>
                     <div id="checkout-error" class="notice notice-error" hidden></div>
+                    <button id="checkout-retry" class="btn btn-ghost" type="button" hidden>Check payment again</button>
                     <p class="fine-print">Files are delivered instantly after payment. See <a href="/licenses">license details</a>.</p>
                 }
                 else

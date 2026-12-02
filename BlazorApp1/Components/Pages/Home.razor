@@ -82,6 +82,10 @@
         <h2>@Store.ProducerName</h2>
     </div>
     <p class="about-text">@Store.About</p>
+    @if (!string.IsNullOrWhiteSpace(Store.AboutTagline))
+    {
+        <p class="about-tagline">@Store.AboutTagline</p>
+    }
 </section>
 
 <section id="contact" class="section container contact">
@@ -105,8 +109,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var available = Db.Beats.AsNoTracking().Where(b => b.IsPublished && !b.IsSoldExclusive);
-        featured = await available.Where(b => b.IsFeatured).OrderByDescending(b => b.CreatedUtc).Take(8).ToListAsync();
-        latest = await available.OrderByDescending(b => b.CreatedUtc).Take(10).ToListAsync();
+        var available = Db.Beats.AsNoTracking().Where(b => b.IsPublished);
+        featured = await available.Where(b => b.IsFeatured).OrderBy(b => b.IsSoldExclusive).ThenByDescending(b => b.CreatedUtc).Take(8).ToListAsync();
+        latest = await available.OrderBy(b => b.IsSoldExclusive).ThenByDescending(b => b.CreatedUtc).Take(10).ToListAsync();
     }
 }

@@ -9,7 +9,14 @@
         @if (!string.IsNullOrEmpty(Beat.Key)) { <span>@Beat.Key</span> }
         @if (!string.IsNullOrEmpty(Beat.Genre)) { <span>@Beat.Genre</span> }
     </div>
-    <a href="/beats/@Beat.Slug#buy" class="btn btn-sm btn-block">Lease / Buy</a>
+    @if (Beat.IsSoldExclusive)
+    {
+        <span class="badge badge-sold beat-sold-status" aria-label="Sold exclusively">Sold</span>
+    }
+    else
+    {
+        <a href="/beats/@Beat.Slug#buy" class="btn btn-sm btn-block">Lease / Buy</a>
+    }
 </article>
 
 @code {

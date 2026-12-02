@@ -3,6 +3,7 @@
 @inject AppDbContext Db
 @inject IOptions<StoreOptions> StoreOpt
 @inject IOptions<PayPalOptions> PayPalOpt
+@inject BeatFileStore Files
 
 <PageTitle>Dashboard</PageTitle>
 <HeadContent><meta name="robots" content="noindex"/></HeadContent>
@@ -11,6 +12,7 @@
     <AdminNav/>
 
     @if (Saved is not null) { <div class="notice notice-ok">Saved: @Saved</div> }
+    @if (Error is not null) { <div class="notice notice-error">@Error</div> }
     @if (!PayPalOpt.Value.IsConfigured)
     {
         <div class="notice">PayPal isn't connected yet, so buyers can't check out. Add the PayPal Client ID and Secret (see README.md).</div>
@@ -43,13 +45,17 @@
                     <div class="admin-badges">
                         @if (beat.IsSoldExclusive) { <span class="badge badge-sold">Sold exclusive</span> }
                         else if (beat.IsPublished) { <span class="badge badge-live">Live</span> }
-                        else { <span class="badge">Hidden</span> }
+                        else { <span class="badge">Draft / hidden</span> }
                         @if (beat.IsFeatured) { <span class="badge badge-feat">Featured</span> }
                         <span class="muted small">@beat.PlayCount plays · @(sales.GetValueOrDefault(beat.Id)) sold</span>
                     </div>
                     <div class="admin-files muted small">
                         @FileFlag("Preview", beat.PreviewFile) @FileFlag("MP3", beat.Mp3File) @FileFlag("WAV", beat.WavFile) @FileFlag("Stems", beat.StemsFile)
                     </div>
+                    @if (!beat.IsSoldExclusive && Files.ReadinessError(beat, beat.ExclusivePrice is not null) is { } readinessError)
+                    {
+                        <p class="small file-missing">@readinessError</p>
+                    }
                 </div>
                 <div class="admin-actions">
                     <a class="btn btn-sm" href="/admin/beats/@beat.Id">Edit</a>
@@ -61,7 +67,7 @@
                         <AntiforgeryToken/>
                         <button class="btn btn-sm btn-ghost">@(beat.IsFeatured ? "Unfeature" : "Feature")</button>
                     </form>
-                    @if (beat.IsPublished && !beat.IsSoldExclusive)
+                    @if (beat.IsPublished)
                     {
                         <a class="btn btn-sm btn-ghost" href="/beats/@beat.Slug" target="_blank">View</a>
                     }
@@ -73,6 +79,7 @@
 
 @code {
     [SupplyParameterFromQuery] public string? Saved { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
 
     private List<Beat> beats = [];
     private Dictionary<int, int> sales = [];

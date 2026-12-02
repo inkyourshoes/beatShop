@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using BlazorApp1.Data;
 using BlazorApp1.Services;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
@@ -52,13 +53,15 @@ public static class AdminEndpoints
             return Results.LocalRedirect(returnUrl is { Length: > 0 } && returnUrl.StartsWith("/admin") ? returnUrl : "/admin");
         }).RequireRateLimiting(LoginRateLimit);
 
-        var admin = app.MapGroup("/admin").RequireAuthorization();
+        // Every admin POST must carry the page's anti-forgery token, including buttons that
+        // post no other form fields (publish, feature, delete), so other sites cannot trigger them.
+        var admin = app.MapGroup("/admin").RequireAuthorization().WithMetadata(new RequireAntiforgeryTokenAttribute());
 
         app.MapPost("/account/logout", async (HttpContext http) =>
         {
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.Redirect("/");
-        }).RequireAuthorization();
+        }).RequireAuthorization().WithMetadata(new RequireAntiforgeryTokenAttribute());
 
         admin.MapPost("/beats/save", async ([FromForm] BeatForm form, AppDbContext db, BeatFileStore files) =>
         {
@@ -68,7 +71,25 @@ public static class AdminEndpoints
 
             var back = isNew ? "/admin/beats/new" : $"/admin/beats/{form.Id}";
             if (string.IsNullOrWhiteSpace(form.Title)) return Results.Redirect($"{back}?error={Uri.EscapeDataString("Title is required.")}");
-            if (isNew && form.Preview is null) return Results.Redirect($"{back}?error={Uri.EscapeDataString("A preview audio file is required for new beats.")}");
+            if (form.Title.Trim().Length > 100) return Results.Redirect($"{back}?error={Uri.EscapeDataString("Title must be 100 characters or fewer.")}");
+
+            // Reject a bad batch before changing metadata or hiding an existing beat.
+            var uploads = new (BeatFileKind Kind, IFormFile? File)[]
+            {
+                (BeatFileKind.Cover, form.Cover),
+                (BeatFileKind.Preview, form.Preview),
+                (BeatFileKind.Mp3, form.Mp3),
+                (BeatFileKind.Wav, form.Wav),
+                (BeatFileKind.Stems, form.Stems)
+            };
+            foreach (var (kind, file) in uploads)
+            {
+                if (file is null) continue;
+                if (file.Length <= 0)
+                    return Results.Redirect($"{back}?error={Uri.EscapeDataString($"{kind} file is empty. Choose a non-empty file.")}");
+                if (!BeatFileStore.IsAllowed(kind, file.FileName))
+                    return Results.Redirect($"{back}?error={Uri.EscapeDataString($"{kind} file must be one of: {BeatFileStore.AcceptAttribute(kind)}")}");
+            }
 
             beat.Title = form.Title.Trim();
             beat.Description = Clean(form.Description);
@@ -77,9 +98,10 @@ public static class AdminEndpoints
             beat.Bpm = form.Bpm is > 0 and < 400 ? form.Bpm : null;
             beat.Key = Clean(form.Key);
             beat.Tags = Clean(form.Tags);
-            beat.LeasePrice = form.LeasePrice is > 0 ? Math.Round(form.LeasePrice.Value, 2) : null;
+            beat.LeasePrice = null; // MP3 Leases use the storewide price.
             beat.ExclusivePrice = form.ExclusivePrice is > 0 ? Math.Round(form.ExclusivePrice.Value, 2) : null;
-            beat.IsPublished = form.IsPublished;
+            // A crash or interrupted upload must leave a draft, never a partial product.
+            beat.IsPublished = false;
             beat.IsFeatured = form.IsFeatured;
             beat.Slug = await UniqueSlugAsync(db, beat.Title, beat.Id);
 
@@ -88,19 +110,29 @@ public static class AdminEndpoints
 
             try
             {
-                if (form.Cover is { Length: > 0 }) beat.CoverFile = await files.SaveAsync(beat.Id, BeatFileKind.Cover, form.Cover, beat.CoverFile);
-                if (form.Preview is { Length: > 0 }) beat.PreviewFile = await files.SaveAsync(beat.Id, BeatFileKind.Preview, form.Preview, beat.PreviewFile);
-                if (form.Mp3 is { Length: > 0 }) beat.Mp3File = await files.SaveAsync(beat.Id, BeatFileKind.Mp3, form.Mp3, beat.Mp3File);
-                if (form.Wav is { Length: > 0 }) beat.WavFile = await files.SaveAsync(beat.Id, BeatFileKind.Wav, form.Wav, beat.WavFile);
-                if (form.Stems is { Length: > 0 }) beat.StemsFile = await files.SaveAsync(beat.Id, BeatFileKind.Stems, form.Stems, beat.StemsFile);
+                // Stage every replacement first; keep all old references on a failed batch.
+                var cover = form.Cover is not null ? await files.SaveAsync(beat.Id, BeatFileKind.Cover, form.Cover, beat.CoverFile) : beat.CoverFile;
+                var preview = form.Preview is not null ? await files.SaveAsync(beat.Id, BeatFileKind.Preview, form.Preview, beat.PreviewFile) : beat.PreviewFile;
+                var mp3 = form.Mp3 is not null ? await files.SaveAsync(beat.Id, BeatFileKind.Mp3, form.Mp3, beat.Mp3File) : beat.Mp3File;
+                var wav = form.Wav is not null ? await files.SaveAsync(beat.Id, BeatFileKind.Wav, form.Wav, beat.WavFile) : beat.WavFile;
+                var stems = form.Stems is not null ? await files.SaveAsync(beat.Id, BeatFileKind.Stems, form.Stems, beat.StemsFile) : beat.StemsFile;
+                beat.CoverFile = cover;
+                beat.PreviewFile = preview;
+                beat.Mp3File = mp3;
+                beat.WavFile = wav;
+                beat.StemsFile = stems;
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                await db.SaveChangesAsync();
-                return Results.Redirect($"/admin/beats/{beat.Id}?error={Uri.EscapeDataString(ex.Message)}");
+                var message = ex is InvalidOperationException ? ex.Message : "The upload could not be saved. Check the files and server storage, then try again.";
+                return Results.Redirect($"/admin/beats/{beat.Id}?error={Uri.EscapeDataString("Saved as a draft. " + message)}");
             }
 
+            var readinessError = files.ReadinessError(beat, beat.ExclusivePrice is not null);
+            beat.IsPublished = form.IsPublished && (beat.IsSoldExclusive || readinessError is null);
             await db.SaveChangesAsync();
+            if (form.IsPublished && !beat.IsSoldExclusive && readinessError is not null)
+                return Results.Redirect($"/admin/beats/{beat.Id}?error={Uri.EscapeDataString("Saved as a draft. " + readinessError)}");
             return Results.Redirect($"/admin?saved={Uri.EscapeDataString(beat.Title)}");
         }).WithMetadata(new RequestSizeLimitAttribute(maxUploadBytes))
           .WithFormOptions(multipartBodyLengthLimit: maxUploadBytes);
@@ -110,12 +142,12 @@ public static class AdminEndpoints
             var beat = await db.Beats.FindAsync(id);
             if (beat is null) return Results.Redirect("/admin");
 
-            if (await db.Orders.AnyAsync(o => o.BeatId == id && o.Status == OrderStatus.Paid))
+            if (await db.Orders.AnyAsync(o => o.BeatId == id))
             {
-                // Buyers still need their downloads — hide it instead of deleting.
+                // Keep pending captures/recovery and existing buyer downloads intact.
                 beat.IsPublished = false;
                 await db.SaveChangesAsync();
-                return Results.Redirect($"/admin?saved={Uri.EscapeDataString(beat.Title + " was unpublished (it has paid orders, so files are kept for buyers)")}");
+                return Results.Redirect($"/admin?saved={Uri.EscapeDataString(beat.Title + " was unpublished (it has orders, so files are kept for payment recovery and buyers)")}");
             }
 
             await db.Orders.Where(o => o.BeatId == id).ExecuteDeleteAsync();
@@ -125,11 +157,19 @@ public static class AdminEndpoints
             return Results.Redirect($"/admin?saved={Uri.EscapeDataString(beat.Title + " deleted")}");
         });
 
-        admin.MapPost("/beats/{id:int}/toggle/{field}", async (int id, string field, AppDbContext db) =>
+        admin.MapPost("/beats/{id:int}/toggle/{field}", async (int id, string field, AppDbContext db, BeatFileStore files) =>
         {
             var beat = await db.Beats.FindAsync(id);
             if (beat is null) return Results.NotFound();
-            if (field == "published") beat.IsPublished = !beat.IsPublished;
+            if (field == "published")
+            {
+                if (!beat.IsPublished)
+                {
+                    var error = beat.IsSoldExclusive ? null : files.ReadinessError(beat, beat.ExclusivePrice is not null);
+                    if (error is not null) return Results.Redirect($"/admin?error={Uri.EscapeDataString(error)}");
+                }
+                beat.IsPublished = !beat.IsPublished;
+            }
             else if (field == "featured") beat.IsFeatured = !beat.IsFeatured;
             await db.SaveChangesAsync();
             return Results.Redirect("/admin");

@@ -1,0 +1,52 @@
+@page "/recover-order"
+@inject IOptions<StoreOptions> StoreOpt
+
+<PageTitle>Find your downloads — @StoreOpt.Value.Name</PageTitle>
+<HeadContent><meta name="robots" content="noindex"/></HeadContent>
+
+<section class="container auth-box">
+    <p class="eyebrow">Already purchased?</p>
+    <h1>Find your downloads</h1>
+    <h2>On this device</h2>
+    <div class="notice" data-saved-orders>
+        <p class="muted">No saved purchases on this device yet.</p>
+    </div>
+    <p class="fine-print">Saved purchase links are stored in this browser. Keep your download links private.</p>
+
+    <h2>Use a saved store receipt</h2>
+    <p class="muted">Enter your payment email and the payment reference or PayPal order ID shown on this store's receipt.</p>
+
+    @if (Error is not null)
+    {
+        <div class="notice notice-error" role="alert">We couldn't find a completed purchase with those details. Check both entries and try again. If your payment just completed, wait a moment before retrying.</div>
+    }
+
+    <form method="post" action="/account/recover-order" class="form">
+        <AntiforgeryToken/>
+        <label>Payment email
+            <input name="email" type="email" autocomplete="email" maxlength="254" required autocapitalize="off"/>
+        </label>
+        <label>Store payment reference or PayPal order ID
+            <input name="transaction" autocomplete="off" maxlength="128" required autocapitalize="off" spellcheck="false"/>
+        </label>
+        <button class="btn btn-lg btn-block" type="submit">Find my downloads</button>
+    </form>
+
+    <p class="fine-print">Both entries must match the same completed purchase. The transaction ID on a PayPal email or in your PayPal activity may differ from the reference on this store's receipt.</p>
+    @if (SupportUrl is not null)
+    {
+        <p class="muted">Only have your PayPal receipt, or still need help? <a href="@SupportUrl" target="_blank" rel="noopener">Contact @StoreOpt.Value.ProducerName</a> with your PayPal transaction ID so your order can be located.</p>
+    }
+    else
+    {
+        <p><a href="/#contact">Contact the producer for help</a>.</p>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    private string? SupportUrl => !string.IsNullOrWhiteSpace(StoreOpt.Value.ContactEmail)
+        ? $"mailto:{StoreOpt.Value.ContactEmail}"
+        : !string.IsNullOrWhiteSpace(StoreOpt.Value.Instagram) ? StoreOpt.Value.Instagram : null;
+}

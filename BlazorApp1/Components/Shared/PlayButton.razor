@@ -3,6 +3,7 @@
     <button type="button" class="play-btn @Class" aria-label="Play @Beat.Title"
             data-play
             data-id="@Beat.Id"
+            data-sold="@(Beat.IsSoldExclusive ? "true" : "false")"
             data-src="/media/preview/@Beat.Id"
             data-title="@Beat.Title"
             data-meta="@Meta"

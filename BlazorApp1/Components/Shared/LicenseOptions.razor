@@ -1,9 +1,12 @@
-@* The two ways to buy a beat — no price lists, just what each one gets you. *@
+@inject IOptions<StoreOptions> StoreOpt
+
 <div class="option-grid">
     <div class="option">
         <h3>@Licensing.LeaseName</h3>
-        <p class="muted">Get the beat for your project and keep it moving.</p>
+        <p class="license-price">@Money.Format(StoreOpt.Value.DefaultLeasePrice, StoreOpt.Value.Currency)</p>
+        <p class="muted">Includes untagged MP3 and WAV files, subject to the lease terms.</p>
         <ul>@foreach (var t in Licensing.LeaseTerms) { <li>@t</li> }</ul>
+        <a class="link-arrow" href="/licenses#lease-terms">Read the full lease terms →</a>
     </div>
     <div class="option option-exclusive">
         <h3>@Licensing.ExclusiveName</h3>

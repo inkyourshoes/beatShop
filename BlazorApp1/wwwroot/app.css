@@ -295,6 +295,14 @@ a.license-option:hover { text-decoration: none; }
 .license-name { font-weight: 800; }
 .license-price { font-weight: 800; font-size: 1.25rem; }
 
+.lease-terms { margin-top: 24px; padding: 24px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.lease-terms h3 { margin: 0 0 10px; }
+.lease-terms p { margin: 0 0 16px; color: var(--muted); }
+.lease-terms ul { margin: 0; padding-left: 22px; }
+.lease-terms li { padding-left: 4px; line-height: 1.65; }
+.lease-terms li + li { margin-top: 12px; }
+.lease-terms strong { color: var(--text); }
+
 .checkout-box {
     position: relative; margin-top: 44px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 22px; display: grid; grid-template-columns: 1fr minmax(260px, 360px); gap: 20px; align-items: center;
@@ -316,6 +324,11 @@ a.license-option:hover { text-decoration: none; }
 /* ---------- About / contact / FAQ ---------- */
 .about { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; align-items: start; }
 .about-text { font-size: 1.1rem; color: #cfcfd8; margin: 0; white-space: pre-line; }
+.about-tagline {
+    grid-column: 1 / -1; max-width: 30ch; margin: 16px auto 0; text-align: center;
+    font-family: var(--font-display); font-size: clamp(1.8rem, 4.2vw, 3.1rem); font-weight: 500;
+    line-height: 1.2; letter-spacing: .02em; text-wrap: balance;
+}
 @media (max-width: 700px) { .about { grid-template-columns: 1fr; gap: 8px; } }
 .contact { text-align: center; padding-bottom: 72px; }
 .contact .btn { margin: 12px 0 20px; }
@@ -326,6 +339,14 @@ a.license-option:hover { text-decoration: none; }
 .faq summary { cursor: pointer; font-weight: 700; }
 .faq details p { color: var(--muted); margin: 10px 0 0; }
 .downloads { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0; }
+
+@media print {
+    body, .site-main, .notice { background: white !important; color: black !important; }
+    .site-header, .site-footer, .player, .peeker, #peek-toast, #blazor-error-ui, button, .downloads { display: none !important; }
+    .muted, .fine-print, a { color: #333 !important; }
+    .site-main { padding: 0; }
+    .container { width: 100%; max-width: none; }
+}
 
 /* ---------- Footer ---------- */
 .site-footer { border-top: 1px solid var(--border); margin-top: 72px; padding: 32px 0; }
@@ -387,6 +408,8 @@ a.license-option:hover { text-decoration: none; }
 .badge-live { background: rgba(46, 204, 113, .15); color: var(--ok); }
 .badge-feat { background: rgba(245, 179, 1, .15); color: var(--accent-2); }
 .badge-sold { background: rgba(255, 77, 106, .15); color: var(--danger); }
+.beat-sold-status { display: inline-block; align-self: center; padding: 7px 14px; font-size: .8rem; white-space: nowrap; }
+.beat-card .beat-sold-status { align-self: flex-start; margin-top: 4px; }
 
 .form { display: flex; flex-direction: column; gap: 16px; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: .9rem; }

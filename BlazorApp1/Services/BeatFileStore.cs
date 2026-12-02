@@ -1,3 +1,4 @@
+using BlazorApp1.Data;
 using Microsoft.Extensions.Options;
 
 namespace BlazorApp1.Services;
@@ -40,9 +41,14 @@ public class BeatFileStore
     public static bool IsAllowed(BeatFileKind kind, string fileName) =>
         AllowedExtensions[kind].Contains(Path.GetExtension(fileName).ToLowerInvariant());
 
-    /// <summary>Saves the upload and returns the stored file name. Replaces any previous file of the same kind.</summary>
+    /// <summary>
+    /// Saves a new file version. Previous versions are retained so a failed batch
+    /// or database save cannot remove files that existing orders still reference.
+    /// </summary>
     public async Task<string> SaveAsync(int beatId, BeatFileKind kind, IFormFile file, string? previousFile)
     {
+        if (file.Length <= 0)
+            throw new InvalidOperationException($"{kind} file is empty. Choose a non-empty file.");
         if (!IsAllowed(kind, file.FileName))
             throw new InvalidOperationException($"{kind} file must be one of: {AcceptAttribute(kind)}");
 
@@ -53,10 +59,43 @@ public class BeatFileStore
         await using (var stream = File.Create(Path.Combine(dir, fileName)))
         {
             await file.CopyToAsync(stream);
+            if (stream.Length != file.Length)
+                throw new IOException("The upload did not finish. Please choose the file and try again.");
         }
 
-        Delete(beatId, previousFile);
         return fileName;
+    }
+
+    /// <summary>Returns the missing deliverables for a license, or null when it is ready to sell.</summary>
+    public string? ReadinessError(Beat beat, bool exclusive)
+    {
+        var missing = new List<string>();
+        if (!HasNonEmptyFile(beat.Id, beat.PreviewFile)) missing.Add("tagged preview");
+        if (!HasNonEmptyFile(beat.Id, beat.Mp3File)) missing.Add("untagged MP3");
+        if (!HasNonEmptyFile(beat.Id, beat.WavFile)) missing.Add("untagged WAV");
+        if (exclusive && !HasNonEmptyFile(beat.Id, beat.StemsFile)) missing.Add("track stems");
+        return missing.Count == 0 ? null : $"Upload a non-empty {JoinList(missing)} before publishing or selling this license.";
+    }
+
+    private static string JoinList(List<string> items) => items.Count switch
+    {
+        1 => items[0],
+        2 => $"{items[0]} and {items[1]}",
+        _ => string.Join(", ", items[..^1]) + ", and " + items[^1]
+    };
+
+    private bool HasNonEmptyFile(int beatId, string? fileName)
+    {
+        var path = GetPath(beatId, fileName);
+        if (path is null) return false;
+        try
+        {
+            return new FileInfo(path).Length > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     public string? GetPath(int beatId, string? fileName)

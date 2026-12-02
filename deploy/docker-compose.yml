@@ -1,0 +1,71 @@
+# Production stack for one small Linux server (VPS) with Docker installed.
+#   app   - the beat store (.NET 10), private; never published to the internet directly
+#   caddy - public HTTPS on ports 80/443 with automatic certificates
+#
+# Run from the repository root on the server:
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+#
+# deploy/.env holds secrets. Create it with deploy/make-env.sh; never commit it.
+
+name: beatstore
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: beatstore:latest
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Storage__Root: /data
+      Storage__MaxUploadMegabytes: "500"
+      # Caddy always has this fixed address on the private network below, so the
+      # app can trust exactly that proxy for the visitor's real IP and HTTPS status.
+      Hosting__KnownProxies__0: 172.30.0.10
+      TZ: America/New_York
+    volumes:
+      - store-data:/data
+    networks:
+      web:
+        ipv4_address: 172.30.0.20
+    # No "ports:" on purpose: only Caddy can reach the app.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: *logging
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      web:
+        ipv4_address: 172.30.0.10
+
+volumes:
+  # Database, uploaded audio, checkout records and login keys. Back this up; never delete it.
+  store-data:
+  # HTTPS certificates.
+  caddy-data:
+  caddy-config:
+
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

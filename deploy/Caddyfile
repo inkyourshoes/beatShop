@@ -1,0 +1,25 @@
+# Caddy obtains and renews the HTTPS certificate automatically once the domain's
+# DNS points at this server. SITE_DOMAIN comes from deploy/.env (e.g. shanealexanderbeats.com).
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+	# The store accepts up to 500 MiB of files per save; allow a little form overhead.
+	request_body {
+		max_size 512MB
+	}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# Caddy passes the original Host and adds X-Forwarded-For / X-Forwarded-Proto.
+	# No read/write deadline is set, so slow phone uploads of large WAVs can finish.
+	reverse_proxy app:8080
+}

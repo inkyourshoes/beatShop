@@ -14,7 +14,7 @@ public class Beat
     /// <summary>Comma-separated tags, e.g. "dark, trap, 808".</summary>
     public string? Tags { get; set; }
 
-    /// <summary>Lease price. Null = use the store's default lease price.</summary>
+    /// <summary>Legacy per-beat price. Current MP3 Leases use the storewide price.</summary>
     public decimal? LeasePrice { get; set; }
 
     /// <summary>Price for full exclusive rights. Null = "contact for price".</summary>
@@ -23,7 +23,7 @@ public class Beat
     public bool IsPublished { get; set; } = true;
     public bool IsFeatured { get; set; }
 
-    /// <summary>Set once an exclusive license is sold; the beat is then pulled from the store.</summary>
+    /// <summary>Set once an exclusive sells; the beat stays visible as Sold but cannot be bought again.</summary>
     public bool IsSoldExclusive { get; set; }
 
     public int PlayCount { get; set; }

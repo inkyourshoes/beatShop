@@ -9,6 +9,11 @@
     <AdminNav/>
     <h1>Sales</h1>
     <p class="muted small">Payments go straight to the connected PayPal account. Refunds are issued from PayPal.</p>
+    <p class="muted small">Pending payments may temporarily reserve a beat while PayPal is checked. Check payment queries PayPal without charging the buyer. Uncertain payments stay reserved for producer review.</p>
+    @if (Checked is not null)
+    {
+        <div class="notice">@(Checked == "200" ? "Payment confirmed. The buyer’s download link is available below." : "Payment is not confirmed yet. Check PayPal before resolving this order or offering the beat again.")</div>
+    }
 
     @if (orders.Count == 0)
     {
@@ -33,11 +38,21 @@
                             @o.BuyerName
                             @if (o.BuyerEmail is not null) { <br/><a href="mailto:@o.BuyerEmail" class="small">@o.BuyerEmail</a> }
                         </td>
-                        <td><span class="badge @(o.Status == OrderStatus.Paid ? "badge-live" : "")">@o.Status</span></td>
+                        <td>
+                            <span class="badge @(o.Status == OrderStatus.Paid ? "badge-live" : "")">@o.Status</span>
+                            <br/><small title="PayPal order ID">@o.PayPalOrderId</small>
+                        </td>
                         <td>
                             @if (o.Status == OrderStatus.Paid)
                             {
                                 <a class="small" href="/order/@o.DownloadToken" target="_blank" title="Send this link to the buyer if they lose it">Download link</a>
+                            }
+                            else if (o.Status == OrderStatus.Pending)
+                            {
+                                <form method="post" action="/admin/orders/@o.Id/check">
+                                    <AntiforgeryToken/>
+                                    <button class="btn btn-sm btn-ghost" type="submit">Check payment</button>
+                                </form>
                             }
                         </td>
                     </tr>
@@ -50,9 +65,9 @@
 
 @code {
     private List<Order> orders = [];
+    [SupplyParameterFromQuery] public string? Checked { get; set; }
 
     protected override async Task OnInitializedAsync() =>
         orders = await Db.Orders.AsNoTracking().Include(o => o.Beat)
-            .Where(o => o.Status != OrderStatus.Pending)
             .OrderByDescending(o => o.CreatedUtc).Take(500).ToListAsync();
 }

@@ -7,7 +7,7 @@
 <section class="container page-head">
     <p class="eyebrow">Beats by @StoreOpt.Value.ProducerName</p>
     <h1>@StoreOpt.Value.CatalogName</h1>
-    <p class="muted">@results.Count beat@(results.Count == 1 ? "" : "s") @(IsFiltered ? "match your search" : "available")</p>
+    <p class="muted">@results.Count beat@(results.Count == 1 ? "" : "s") @(IsFiltered ? "match your search" : "listed") · @results.Count(b => !b.IsSoldExclusive) available · @results.Count(b => b.IsSoldExclusive) sold</p>
 </section>
 
 <section class="container">
@@ -64,7 +64,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        var available = Db.Beats.AsNoTracking().Where(b => b.IsPublished && !b.IsSoldExclusive);
+        var available = Db.Beats.AsNoTracking().Where(b => b.IsPublished);
 
         genres = await available.Where(b => b.Genre != null).Select(b => b.Genre!).Distinct().OrderBy(g => g).ToListAsync();
         moods = await available.Where(b => b.Mood != null).Select(b => b.Mood!).Distinct().OrderBy(m => m).ToListAsync();

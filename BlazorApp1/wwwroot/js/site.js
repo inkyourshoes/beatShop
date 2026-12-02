@@ -6,6 +6,20 @@
 
     // ---------------------------------------------------------------- Player
     const $ = (id) => document.getElementById(id);
+    const readStored = (key, fallback) => {
+        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    };
+    const writeStored = (key, value) => {
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Bookmarks still work when storage is disabled. */ }
+    };
+    const purchaseUrl = (url) => typeof url === "string" && /^\/order\/[a-f0-9]{48}$/.test(url);
+    function savePurchase(title, url) {
+        if (!purchaseUrl(url)) return;
+        const stored = readStored("beatstore-purchases", []);
+        const purchases = Array.isArray(stored) ? stored.filter(p => p && purchaseUrl(p.url) && p.url !== url) : [];
+        purchases.unshift({ title: String(title || "Beat purchase"), url });
+        writeStored("beatstore-purchases", purchases.slice(0, 100));
+    }
     const audio = $("player-audio");
     const bar = $("player");
     let current = null; // { id, src, title, meta, cover, href }
@@ -19,7 +33,7 @@
 
     const trackFrom = (btn) => ({
         id: btn.dataset.id, src: btn.dataset.src, title: btn.dataset.title,
-        meta: btn.dataset.meta, cover: btn.dataset.cover, href: btn.dataset.href
+        meta: btn.dataset.meta, cover: btn.dataset.cover, href: btn.dataset.href, sold: btn.dataset.sold === "true"
     });
 
     // Queue = the unique play buttons on the current page, in order.
@@ -42,7 +56,8 @@
         audio.src = track.src;
         $("player-title").textContent = track.title;
         $("player-title").href = track.href;
-        $("player-buy").href = track.href + "#buy";
+        $("player-buy").href = track.sold ? track.href : track.href + "#buy";
+        $("player-buy").textContent = track.sold ? "Sold" : "Buy";
         $("player-meta").textContent = track.meta || "";
         const cover = $("player-cover");
         cover.hidden = !track.cover;
@@ -87,9 +102,11 @@
     $("player-next").addEventListener("click", () => step(1));
 
     const vol = $("player-volume");
-    audio.volume = parseFloat(localStorage.getItem("vol") ?? vol.value);
+    let savedVolume;
+    try { savedVolume = parseFloat(localStorage.getItem("vol")); } catch { /* Use the default. */ }
+    audio.volume = Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 1 ? savedVolume : +vol.value;
     vol.value = audio.volume;
-    vol.addEventListener("input", () => { audio.volume = vol.value; localStorage.setItem("vol", vol.value); });
+    vol.addEventListener("input", () => { audio.volume = vol.value; writeStored("vol", +vol.value); });
 
     const progress = $("player-progress");
     const fill = progress.firstElementChild;
@@ -132,7 +149,8 @@
 
     async function initCheckout() {
         const picker = document.querySelector("[data-checkout]");
-        if (!picker) return;
+        if (!picker || picker.dataset.bound) return;
+        picker.dataset.bound = "1";
 
         const selected = () => picker.querySelector("input[name=license]:checked");
         const showSelected = () => {
@@ -149,8 +167,61 @@
 
         const showError = (msg) => { errorBox.textContent = msg; errorBox.hidden = false; };
         const readError = async (res) => {
-            try { const j = await res.json(); return j.detail || j.title || j; } catch { return await res.text(); }
+            const body = await res.text();
+            try { const j = JSON.parse(body); return j.detail || j.title || "Payment could not be completed."; }
+            catch { return body || "Payment could not be completed."; }
         };
+        const retry = $("checkout-retry");
+        const pendingKey = `beatstore-pending-${picker.dataset.beatId}`;
+        let pendingId = readStored(pendingKey, null);
+        if (typeof pendingId !== "string" || pendingId.length > 128) pendingId = null;
+        let checking = false;
+        const forgetPending = () => {
+            pendingId = null;
+            writeStored(pendingKey, null);
+            retry.hidden = true;
+            container.hidden = false;
+        };
+        const finishPayment = async (orderId, capture = true) => {
+            if (checking) return;
+            checking = true;
+            pendingId = orderId;
+            writeStored(pendingKey, orderId);
+            retry.hidden = false;
+            retry.disabled = true;
+            container.hidden = true;
+            showError("Checking your payment… Please keep this page open.");
+            try {
+                const res = await fetch(capture ? "/api/checkout/capture" : "/api/checkout/check", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ orderId })
+                });
+                const body = await res.text();
+                let result;
+                try { result = JSON.parse(body); } catch { result = {}; }
+                if (res.status === 200 && purchaseUrl(result.redirect)) {
+                    savePurchase(document.querySelector(".beat-detail-info h1")?.textContent, result.redirect);
+                    forgetPending();
+                    window.location.href = result.redirect;
+                    return;
+                }
+                showError(result.detail || "Your payment could not be confirmed. Do not buy again; check payment again or contact the producer.");
+                if (result.restartCheckout) { forgetPending(); return "restart"; }
+                if (res.status === 404) forgetPending();
+                return null;
+            } catch {
+                showError("Connection lost while checking payment. Do not buy again; use Check payment again.");
+            } finally {
+                checking = false;
+                retry.disabled = false;
+            }
+        };
+        retry.addEventListener("click", () => { if (pendingId) finishPayment(pendingId); });
+        if (pendingId) {
+            retry.hidden = false;
+            container.hidden = true;
+            await finishPayment(pendingId, false);
+        }
 
         try {
             const paypal = await loadPayPal(picker.dataset.clientId, picker.dataset.currency || "USD");
@@ -158,6 +229,7 @@
             await paypal.Buttons({
                 style: { layout: "vertical", color: "gold", shape: "pill", label: "pay" },
                 createOrder: async () => {
+                    if (pendingId) throw new Error("Check your pending payment before starting another purchase.");
                     errorBox.hidden = true;
                     const res = await fetch("/api/checkout/create", {
                         method: "POST", headers: { "Content-Type": "application/json" },
@@ -166,19 +238,38 @@
                     if (!res.ok) { const msg = await readError(res); showError(msg); throw new Error(msg); }
                     return (await res.json()).id;
                 },
-                onApprove: async (data) => {
-                    const res = await fetch("/api/checkout/capture", {
-                        method: "POST", headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ orderId: data.orderID })
-                    });
-                    if (!res.ok) { showError(await readError(res)); return; }
-                    window.location.href = (await res.json()).redirect;
+                onApprove: async (data, actions) => {
+                    if (await finishPayment(data.orderID) === "restart") return actions.restart();
                 },
                 onError: () => { if (errorBox.hidden) showError("Something went wrong with PayPal. Please try again."); }
             }).render(container);
         } catch {
-            showError("Couldn't load PayPal. Check your connection and refresh the page.");
+            if (!pendingId) showError("Couldn't load PayPal. Check your connection and refresh the page.");
         }
+    }
+
+    function initReceipts() {
+        const receipt = document.querySelector("[data-order-receipt]");
+        if (receipt) savePurchase(receipt.dataset.orderTitle, receipt.dataset.orderUrl);
+        const list = document.querySelector("[data-saved-orders]");
+        if (!list) return;
+        const stored = readStored("beatstore-purchases", []);
+        const purchases = Array.isArray(stored) ? stored.filter(p => p && purchaseUrl(p.url)) : [];
+        if (!purchases.length) return;
+        list.replaceChildren();
+        const heading = document.createElement("p");
+        heading.textContent = "Saved on this browser. Keep these links private; clearing browser data removes this list.";
+        list.appendChild(heading);
+        const items = document.createElement("ul");
+        for (const purchase of purchases) {
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            link.href = purchase.url;
+            link.textContent = String(purchase.title || "Beat purchase");
+            item.appendChild(link);
+            items.appendChild(item);
+        }
+        list.appendChild(items);
     }
 
     // ---------------------------------------------------------------- Admin upload progress
@@ -193,7 +284,16 @@
                 const fillBar = box.querySelector(".upload-bar > div");
                 const label = box.querySelector(".upload-label");
                 const submit = form.querySelector("button[type=submit]");
+                box.classList.remove("is-error");
+                fillBar.style.width = "0";
                 box.hidden = false;
+                const tooLarge = () => `These files are too large to save together. The limit is ${form.dataset.maxLabel || "the server's upload limit"} per save. Upload the WAV and stems in separate saves, or use smaller files.`;
+
+                // Check the size before sending, so a phone doesn't upload for minutes only to be refused.
+                const total = [...form.querySelectorAll("input[type=file]")]
+                    .reduce((sum, input) => sum + [...input.files].reduce((s, f) => s + f.size, 0), 0);
+                const max = +form.dataset.maxBytes;
+                if (max > 0 && total > max - 1024 * 1024) { fail(tooLarge()); return; }
                 submit.disabled = true;
 
                 const xhr = new XMLHttpRequest();
@@ -206,13 +306,15 @@
                 };
                 xhr.onload = () => {
                     if (xhr.status >= 200 && xhr.status < 400) window.location.href = xhr.responseURL;
-                    else if (xhr.status === 413) fail("File too large for the server's upload limit.");
+                    else if (xhr.status === 413 || (xhr.status === 400 && max > 0 && total > max * 0.95)) fail(tooLarge());
+                    else if (xhr.status === 400) fail("The form expired. Reload the page, choose the files again and save.");
                     else fail(`Upload failed (${xhr.status}). Please try again.`);
                 };
                 xhr.onerror = () => fail("Network error — check your connection and try again.");
                 xhr.send(new FormData(form));
 
                 function fail(msg) {
+                    box.hidden = false;
                     label.textContent = msg;
                     box.classList.add("is-error");
                     submit.disabled = false;
@@ -232,10 +334,11 @@
         e.preventDefault();
         e.stopPropagation();
 
-        const found = new Set(JSON.parse(localStorage.getItem("peekers") || "[]"));
+        const savedPeekers = readStored("peekers", []);
+        const found = new Set(Array.isArray(savedPeekers) ? savedPeekers : []);
         const isNew = !found.has(peeker.dataset.peeker);
         found.add(peeker.dataset.peeker);
-        localStorage.setItem("peekers", JSON.stringify([...found]));
+        writeStored("peekers", [...found]);
 
         peeker.classList.add("is-found");
         setTimeout(() => peeker.classList.remove("is-found"), 2600);
@@ -254,8 +357,19 @@
         const toggle = document.getElementById("nav-toggle");
         if (toggle) toggle.checked = false;
         syncButtons();
+        // The persistent player can outlive a catalog refresh after a sale.
+        // Keep its action consistent when the current beat is rendered again.
+        if (current) {
+            const button = [...document.querySelectorAll("[data-play]")].find(btn => btn.dataset.id === current.id);
+            if (button) {
+                current.sold = button.dataset.sold === "true";
+                $("player-buy").textContent = current.sold ? "Sold" : "Buy";
+                $("player-buy").href = current.sold ? current.href : current.href + "#buy";
+            }
+        }
         initCheckout();
         initUploadForms();
+        initReceipts();
     }
 
     onPage();

@@ -1,0 +1,19 @@
+<section class="lease-terms" aria-label="Lease terms">
+    <h3>Lease terms.</h3>
+    <p>These terms apply to both the MP3 and WAV leases for @BeatName.</p>
+    <ul>
+        <li><strong>Multiple songs:</strong> You may use @BeatName in multiple songs.</li>
+        <li><strong>20,000 streams per song:</strong> Each song has its own limit of 20,000 total streams across platforms.</li>
+        <li><strong>Two-year term:</strong> The lease lasts two years from purchase. Renew to keep your released songs available after the term ends, unless you have purchased the exclusive license for @BeatName.</li>
+        <li><strong>$50 renewal:</strong> Renew either lease for another two years for $50. Renewal does not reset or increase any song’s stream count or limit.</li>
+        <li><strong>At the stream limit:</strong> To exceed 20,000 streams on any song, you must purchase @BeatPossessive exclusive license. If it is unavailable, you must stop further streaming of that song, including removing it from streaming platforms where necessary.</li>
+        <li><strong>If someone else buys the exclusive:</strong> All prior leaseholders must stop monetizing or earning any money from every song using @BeatName, even during an active lease and below the stream limit. Songs may remain uploaded only without monetization or earning money, subject to the lease term and each song’s 20,000-stream limit.</li>
+    </ul>
+</section>
+
+@code {
+    [Parameter] public string? BeatTitle { get; set; }
+
+    private string BeatName => string.IsNullOrWhiteSpace(BeatTitle) ? "this beat" : BeatTitle;
+    private string BeatPossessive => $"{BeatName}’s";
+}

@@ -13,7 +13,14 @@
     <div class="beat-row-stat hide-sm">@(Beat.Bpm?.ToString() ?? "—")<small>BPM</small></div>
     <div class="beat-row-stat hide-sm">@(Beat.Key ?? "—")<small>Key</small></div>
     <div class="beat-row-stat hide-md">@(Beat.Genre ?? "—")<small>Genre</small></div>
-    <a href="/beats/@Beat.Slug#buy" class="btn btn-sm">Buy</a>
+    @if (Beat.IsSoldExclusive)
+    {
+        <span class="badge badge-sold beat-sold-status" aria-label="Sold exclusively">Sold</span>
+    }
+    else
+    {
+        <a href="/beats/@Beat.Slug#buy" class="btn btn-sm">Buy</a>
+    }
 </div>
 
 @code {
