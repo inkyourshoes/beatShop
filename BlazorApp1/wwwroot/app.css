@@ -322,14 +322,13 @@ a.license-option:hover { text-decoration: none; }
 .empty { text-align: center; padding: 48px 20px; color: var(--muted); background: var(--bg-2); border: 1px dashed var(--border); border-radius: var(--radius); }
 
 /* ---------- About / contact / FAQ ---------- */
-.about { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; align-items: start; }
-.about-text { font-size: 1.1rem; color: #cfcfd8; margin: 0; white-space: pre-line; }
+.about { display: grid; gap: 12px; text-align: center; }
+.about-text { font-size: 1.1rem; font-weight: 700; color: #cfcfd8; margin: 0; }
 .about-tagline {
-    grid-column: 1 / -1; max-width: 30ch; margin: 16px auto 0; text-align: center;
+    max-width: 30ch; margin: 16px auto 0;
     font-family: var(--font-display); font-size: clamp(1.8rem, 4.2vw, 3.1rem); font-weight: 500;
     line-height: 1.2; letter-spacing: .02em; text-wrap: balance;
 }
-@media (max-width: 700px) { .about { grid-template-columns: 1fr; gap: 8px; } }
 .contact { text-align: center; padding-bottom: 72px; }
 .contact .btn { margin: 12px 0 20px; }
 .socials { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
